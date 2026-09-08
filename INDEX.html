@@ -1,0 +1,2688 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MCU 異常查詢</title>
+  <style>
+    :root { --navy:#102b4e; --blue:#1769aa; --line:#d5e0ea; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f4f7fa; color:#17212b; font:16px/1.5 system-ui,-apple-system,"Microsoft JhengHei",sans-serif; }
+    .app { max-width:720px; margin:auto; padding:20px 16px 40px; }
+    h1 { margin:0; color:var(--navy); font-size:25px; }
+    p,.hint { margin:4px 0; color:#5d6b78; font-size:14px; }
+    .card { margin:12px 0; padding:16px; border:1px solid var(--line); border-radius:14px; background:#fff; box-shadow:0 2px 10px rgb(16 43 78 / 7%); }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .code-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; }
+    label { display:block; margin-bottom:5px; font-size:14px; font-weight:700; }
+    select,input { width:100%; min-height:46px; padding:10px; border:1px solid #b9c8d5; border-radius:9px; background:#fff; font:inherit; }
+    select:disabled,input:disabled { background:#edf1f4; color:#8693a0; }
+    input { font-family:ui-monospace,Consolas,monospace; text-transform:uppercase; }
+    .location { margin-top:13px; padding:10px 12px; border-left:4px solid var(--blue); border-radius:4px; background:#eef5fa; font-size:14px; }
+    .hidden { display:none; }
+    h2 { margin:0 0 10px; color:var(--navy); font-size:18px; }
+    .tag { display:inline-block; margin-left:7px; padding:2px 9px; border-radius:99px; background:#e2effa; color:#07528d; font-size:13px; }
+    table { width:100%; margin-top:12px; border-collapse:collapse; }
+    th,td { padding:11px; border:1px solid var(--line); text-align:left; vertical-align:top; white-space:pre-wrap; }
+    th { width:31%; background:#f0f5f9; color:#31495f; }
+    .empty { padding:16px; color:#667786; text-align:center; }
+    .error { padding:10px; border-radius:8px; background:#fff0f0; color:#a12626; }
+    @media (max-width:440px) { .grid { grid-template-columns:1fr; } th { width:35%; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header><h1>MCU 異常查詢</h1><p>請依序選擇線別、MCU，再輸入異常代碼。</p></header>
+    <section class="card">
+      <div class="grid">
+        <div><label for="line">線別</label><select id="line"><option value="">請選擇線別</option></select></div>
+        <div><label for="mcu">MCU</label><select id="mcu" disabled><option value="">請先選擇線別</option></select></div>
+      </div>
+      <div id="location" class="location hidden"></div>
+    </section>
+    <section class="card">
+      <label>異常代碼</label>
+      <div class="code-grid" aria-label="異常代碼">
+        <select class="code-digit" aria-label="異常代碼第 1 碼" disabled><option value="">第 1 碼</option></select>
+        <select class="code-digit" aria-label="異常代碼第 2 碼" disabled><option value="">第 2 碼</option></select>
+        <select class="code-digit" aria-label="異常代碼第 3 碼" disabled><option value="">第 3 碼</option></select>
+        <select class="code-digit" aria-label="異常代碼第 4 碼" disabled><option value="">第 4 碼</option></select>
+      </div>
+      <p class="hint">請依序選擇每一碼；後續選項只會顯示與前面代碼相符的數字。例如 44 的第 3 碼只會出現 0、F。</p>
+    </section>
+    <section id="output" class="card"><div class="empty">完成 MCU 選擇後，即可查詢異常代碼。</div></section>
+  </main>
+  <script>
+    const DATABASE = {
+  "map": [
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D1",
+      "station": "I/F",
+      "position": "A2 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D2",
+      "station": "PVA WASH",
+      "position": "A3 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D3",
+      "station": "SWELL",
+      "position": "A4 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D4",
+      "station": "DYE ROLL",
+      "position": "A5 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D5",
+      "station": "EXTEND 1",
+      "position": "A6 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D6",
+      "station": "EX 2-1",
+      "position": "A7 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D7",
+      "station": "EX 2-2",
+      "position": "A8 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU1",
+      "channel": "D8",
+      "station": "PVA UW",
+      "position": "PVA放捲"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D1",
+      "station": "COMP1",
+      "position": "A9 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D2",
+      "station": "COMP2",
+      "position": "A10 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D3",
+      "station": "SQUEEZE 1",
+      "position": "A11 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D4",
+      "station": "SQUEEZE 2",
+      "position": "A12 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D5",
+      "station": "PVA DRYER\nEXIT",
+      "position": "A15 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D6",
+      "station": "PVA ACCUM",
+      "position": "PVA蓄佈機"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D7",
+      "station": "PVA ACCUM FEED",
+      "position": "A16 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU2",
+      "channel": "D8",
+      "station": "NO2 PF ACCUM FEED",
+      "position": "P3 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D1",
+      "station": "LAMINETER",
+      "position": "B1 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D2",
+      "station": "TAC1 ACCUM",
+      "position": "TAC1蓄佈機"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D3",
+      "station": "TAC1 ACCUM FEED",
+      "position": "C1 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D4",
+      "station": "TAC2 ACCUM",
+      "position": "TAC2蓄佈機"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D5",
+      "station": "TAC2 ACCUM FEED",
+      "position": "D1 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D6",
+      "station": "TAC1 WASH",
+      "position": "C2 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D7",
+      "station": "TAC2 WASH",
+      "position": "D2 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU3",
+      "channel": "D8",
+      "station": "NO1 TENSION ROLL",
+      "position": "B3 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D1",
+      "station": "NO2 PF2 ACCUM FEED",
+      "position": "P2 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D2",
+      "station": "NO1 PF1 ACCUM FEED",
+      "position": "P1 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D3",
+      "station": "PF2 ACCUM",
+      "position": "PF蓄佈機"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D4",
+      "station": "NO2 TENSION ROLL",
+      "position": "B5 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D5",
+      "station": "WINDER ACCUM",
+      "position": "B7蓄佈機"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D6",
+      "station": "WINDER ACCUM FEED",
+      "position": "B7 NIP"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D7",
+      "station": "WINDER A CORE",
+      "position": "B7收捲A軸"
+    },
+    {
+      "line": "M2",
+      "mcu": "MCU4",
+      "channel": "D8",
+      "station": "WINDER B CORE",
+      "position": "B7收捲B軸"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D1",
+      "station": "G2 FEED\n(機構已拆除)",
+      "position": ""
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D2",
+      "station": "G3 ACCUM\n(機構已拆除)",
+      "position": ""
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D3",
+      "station": "G4 FEED",
+      "position": "G4 NIP"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D4",
+      "station": "G5 COATER\n(SPARE)",
+      "position": ""
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D5",
+      "station": "G7 FEED\n(SPARE)",
+      "position": ""
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D6",
+      "station": "G8-1 COATER\n(SPARE)",
+      "position": ""
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D7",
+      "station": "G8 COATER",
+      "position": "G8 NIP"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU1",
+      "channel": "D8",
+      "station": "G8-2 COATER",
+      "position": "G-8-5\nSUCTION NIP"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU2",
+      "channel": "D1",
+      "station": "G-10 LAMINTOR",
+      "position": "G10 NIP"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU2",
+      "channel": "D2",
+      "station": "G11 ACCUM",
+      "position": "5L蓄佈機"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU2",
+      "channel": "D3",
+      "station": "G12 FEED",
+      "position": "G12 NIP"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU2",
+      "channel": "D4",
+      "station": "G15 FEED",
+      "position": "G15 NIP"
+    },
+    {
+      "line": "C1",
+      "mcu": "MCU2",
+      "channel": "D5",
+      "station": "G16 ACCUM",
+      "position": "4L蓄佈機"
+    },
+    {
+      "line": "C2",
+      "mcu": "MCU1",
+      "channel": "D1",
+      "station": "IN FEED",
+      "position": "塗佈輪"
+    },
+    {
+      "line": "C2",
+      "mcu": "MCU1",
+      "channel": "D2",
+      "station": "SUCTION",
+      "position": "COT-9\nSUCTION NIP"
+    },
+    {
+      "line": "C2",
+      "mcu": "MCU1",
+      "channel": "D3",
+      "station": "DRYER GUIDEROOL",
+      "position": "烘箱"
+    },
+    {
+      "line": "C2",
+      "mcu": "MCU1",
+      "channel": "D4",
+      "station": "LAMI ROOL",
+      "position": "貼合 NIP"
+    },
+    {
+      "line": "C2",
+      "mcu": "MCU1",
+      "channel": "D5",
+      "station": "NO2 REWINDER",
+      "position": "收捲馬達"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D1",
+      "station": "NO1 ACCUM FEED",
+      "position": "放捲ACC NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D2",
+      "station": "NO1 ACCUM",
+      "position": "放捲蓄佈機"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D3",
+      "station": "IN FEED",
+      "position": "INFEED NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D4",
+      "station": "NO1 TANK",
+      "position": "NO1 NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D5",
+      "station": "NO2 TANK",
+      "position": "NO2 NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D6",
+      "station": "NO3 TANK",
+      "position": "NO3 NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D7",
+      "station": "NO4 TANK",
+      "position": "NO4 NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU1",
+      "channel": "D8",
+      "station": "NO USE",
+      "position": ""
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D1",
+      "station": "DRYER 1",
+      "position": "烘箱馬達1"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D2",
+      "station": "DRYER 2",
+      "position": "烘箱馬達2"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D3",
+      "station": "COOLING",
+      "position": "冷卻鋼輪"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D4",
+      "station": "NO2 ACCUM",
+      "position": "收捲蓄佈機"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D5",
+      "station": "NO2 ACCUM FEED",
+      "position": "收捲ACC NIP"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D6",
+      "station": "WINDER A",
+      "position": "收捲A軸"
+    },
+    {
+      "line": "E2",
+      "mcu": "MCU2",
+      "channel": "D7",
+      "station": "WINDER B",
+      "position": "收捲B軸"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D1",
+      "station": "NO1 ACCUM FEED",
+      "position": "放捲ACC NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D2",
+      "station": "NO1 ACCUM",
+      "position": "放捲蓄佈機"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D3",
+      "station": "IN FEED",
+      "position": "INFEED NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D4",
+      "station": "NO1 TANK",
+      "position": "NO1 NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D5",
+      "station": "NO2 TANK",
+      "position": "NO2 NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D6",
+      "station": "NO3 TANK",
+      "position": "NO3 NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D7",
+      "station": "NO4 TANK",
+      "position": "NO4 NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU1",
+      "channel": "D8",
+      "station": "NO USE",
+      "position": ""
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D1",
+      "station": "DRYER 1",
+      "position": "烘箱馬達1"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D2",
+      "station": "DRYER 2",
+      "position": "烘箱馬達2"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D3",
+      "station": "COOLING",
+      "position": "冷卻鋼輪"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D4",
+      "station": "NO2 ACCUM",
+      "position": "收捲蓄佈機"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D5",
+      "station": "NO2 ACCUM FEED",
+      "position": "收捲ACC NIP"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D6",
+      "station": "WINDER A",
+      "position": "收捲A軸"
+    },
+    {
+      "line": "E3",
+      "mcu": "MCU2",
+      "channel": "D7",
+      "station": "WINDER B",
+      "position": "收捲B軸"
+    }
+  ],
+  "errors": [
+    {
+      "code": "00",
+      "name": "正常动作",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "01",
+      "name": "用户定义错误",
+      "level": "警报",
+      "detail": "用控制组件检出错误",
+      "action": "请确认控制组件的规格。"
+    },
+    {
+      "code": "13",
+      "name": "电池电压低下异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "1301",
+      "name": "（电池电压低下异常（1））",
+      "level": "",
+      "detail": "蓄电池电压为2.65V以下。",
+      "action": "请交换电池。"
+    },
+    {
+      "code": "1302",
+      "name": "（电池电压低下异常（2））",
+      "level": "",
+      "detail": "蓄电池电压为2.37V以下。",
+      "action": ""
+    },
+    {
+      "code": "14",
+      "name": "电源FAN异常1",
+      "level": "重大故障",
+      "detail": "MCU架前侧的FAN停止着。",
+      "action": "(1)请确认FAN连接电缆。"
+    },
+    {
+      "code": "15",
+      "name": "电源FAN异常2",
+      "level": "重大故障",
+      "detail": "MCU架内侧的FAN停止着。",
+      "action": "(1)请确认FAN连接电缆。"
+    },
+    {
+      "code": "22",
+      "name": "外部总线访问异常",
+      "level": "重大故障",
+      "detail": "对SCC/HMAN/PC104的访问暂停。",
+      "action": "(1)请确认扩张卡连接插座。"
+    },
+    {
+      "code": "28",
+      "name": "同期插入异常",
+      "level": "重大故障",
+      "detail": "复数MCU之间的同期动作异常。",
+      "action": ""
+    },
+    {
+      "code": "2801",
+      "name": "（SYNC_SCC周期下限异常）",
+      "level": "",
+      "detail": "SYNC_SCC周期为设定值以下。",
+      "action": "(1)请确认设定方法插入定时器周期(usec)的设定。"
+    },
+    {
+      "code": "2802",
+      "name": "（SYNC_SCC周期上限异常）",
+      "level": "",
+      "detail": "SYNC_SCC周期为设定值以上。",
+      "action": "(1)请确认设定方法插入定时器周期(usec)的设定。"
+    },
+    {
+      "code": "2803",
+      "name": "（SYNC_MCC周期下限异常）",
+      "level": "",
+      "detail": "SYNC_MCC周期为设定值以下。",
+      "action": "(1)请确认设定方法插入定时器周期(usec)的设定。"
+    },
+    {
+      "code": "2804",
+      "name": "（SYNC_MCC周期上限异常）",
+      "level": "",
+      "detail": "SYNC_MCC周期为设定值以上。",
+      "action": "(2)请确认同期电缆。"
+    },
+    {
+      "code": "2805",
+      "name": "（单元间同期设定异常）",
+      "level": "",
+      "detail": "安装在同期附属MCU的MMLC2的设定有误。",
+      "action": "(1)设定方法MMLC2的「卡信息1」的标准，请确认从动的设定。"
+    },
+    {
+      "code": "2E",
+      "name": "WD异常",
+      "level": "重大故障",
+      "detail": "MCC的CPU误动作。",
+      "action": "请交换MCC。"
+    },
+    {
+      "code": "36",
+      "name": "OPU异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "3601",
+      "name": "（OPU通信再试超过异常）",
+      "level": "",
+      "detail": "再试次数超过规定值。",
+      "action": "(1)请确认OPU连接电缆。"
+    },
+    {
+      "code": "3602",
+      "name": "（OPU通信再试暂停异常）",
+      "level": "",
+      "detail": "对方没有应答。",
+      "action": "(1)请确认OPU连接电缆。"
+    },
+    {
+      "code": "3A",
+      "name": "MM-Link2异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "3A01",
+      "name": "（MMLC2未安装异常）",
+      "level": "",
+      "detail": "MMLC2、MMSC没有被安装。",
+      "action": "请确认MMLC2、MMSC的安装状态。"
+    },
+    {
+      "code": "3A02",
+      "name": "（MMLC2设定异常）",
+      "level": "",
+      "detail": "MMLC2、MMSC的设定有误。",
+      "action": "请确认MMLC2、MMSC的设定。"
+    },
+    {
+      "code": "3A03",
+      "name": "（MMLC2从动无异常）",
+      "level": "",
+      "detail": "从动的MMLC2没有被连接。",
+      "action": "(1)请确认设定方法MMLC2的「卡信息2」的连接附属设定。"
+    },
+    {
+      "code": "3A04",
+      "name": "（MMLC2状况异常）",
+      "level": "",
+      "detail": "从其他的MMLC2来的状况计数器已停止。",
+      "action": "(1)请确认MMLC电缆。"
+    },
+    {
+      "code": "41",
+      "name": "初期化检查总结异常",
+      "level": "重大故障",
+      "detail": "CCLC的检查总结编码不同。",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "42",
+      "name": "初期化反转检查总结异常",
+      "level": "重大故障",
+      "detail": "CCLC的反转检查总结不同",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "43",
+      "name": "AWAL无应答异常(初期化时)",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4301",
+      "name": "（驱动程序部型名读出处理）",
+      "level": "",
+      "detail": "在左述的处理时AWAL没有应答。",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "4302",
+      "name": "（制造商、机种编码设定处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4303",
+      "name": "（用户区域读出处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4304",
+      "name": "（信息读出处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4305",
+      "name": "（信息输入处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "44",
+      "name": "开馆设定异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4401",
+      "name": "（局号设定异常）",
+      "level": "",
+      "detail": "局号的开关设定为范围外。",
+      "action": "请确认相符合开关的设定。"
+    },
+    {
+      "code": "4402",
+      "name": "（传送速度设定异常）",
+      "level": "",
+      "detail": "传送速度的开关设定为范围外。",
+      "action": "詳細[1]：bit0～15:0"
+    },
+    {
+      "code": "44FF",
+      "name": "（其他的异常）",
+      "level": "",
+      "detail": "上述以外开关设定为范围外。",
+      "action": ""
+    },
+    {
+      "code": "45",
+      "name": "无设备访问编码异常",
+      "level": "重大故障",
+      "detail": "暂时的指令不同。",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "46",
+      "name": "AWAL无应答异常(通常时)",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4610",
+      "name": "（地址补偿处理时）",
+      "level": "",
+      "detail": "在左述的处理时AWAL无应答。",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "4620",
+      "name": "（参数信息等待处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4630",
+      "name": "（循环接收数据处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4631",
+      "name": "（循环发送数据处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4640",
+      "name": "（暂时接收起动处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4641",
+      "name": "（暂时接收等待处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4642",
+      "name": "（暂时发送起动处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4643",
+      "name": "（暂时发送接收CMD处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4644",
+      "name": "（暂时发送等待处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4645",
+      "name": "（暂时发送确认处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4646",
+      "name": "（暂时发送接收要求处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4647",
+      "name": "（暂时发送接收完了处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4650",
+      "name": "（监视器处理）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4670",
+      "name": "（错误缓冲处理时）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46A0",
+      "name": "（BBP直接输入总线OPEN",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46A1",
+      "name": "（BBP直接输入总线OPEN",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46B0",
+      "name": "（BBP直接输入总线OPEN",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46B1",
+      "name": "（BBP直接输入总线OPEN",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46C0",
+      "name": "（BBP直接输入总线CLOSE",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46C1",
+      "name": "（BBP直接输入总线CLOSE",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46D0",
+      "name": "（BBP直接输入总线CLOSE",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "46D1",
+      "name": "（BBP直接输入总线CLOSE",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "47",
+      "name": "预备异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4701",
+      "name": "（初期化时异常(包括预备准备)）",
+      "level": "",
+      "detail": "在初期化时预备异常。",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "4702",
+      "name": "（通常时异常）",
+      "level": "",
+      "detail": "在通常处理时预备异常。",
+      "action": "请交换CCLC。"
+    },
+    {
+      "code": "48",
+      "name": "自局数据链接异常",
+      "level": "重大故障",
+      "detail": "自局的数据链接异常",
+      "action": "(1)请确认CC-Link连接电缆。"
+    },
+    {
+      "code": "49",
+      "name": "他局数据链接异常",
+      "level": "重大故障",
+      "detail": "他局的数据链接异常",
+      "action": "(1)请确认CC-Link连接电缆。"
+    },
+    {
+      "code": "4A",
+      "name": "暂时传送异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4A01",
+      "name": "（返回状态异常）",
+      "level": "",
+      "detail": "返回状态异常。",
+      "action": "(1)请确认设定方法「CCL信息」的地址、分数的设定。"
+    },
+    {
+      "code": "4A02",
+      "name": "（指令类型不一致异常）",
+      "level": "",
+      "detail": "指令类型不一致。",
+      "action": "(1)请确认总局的设定、动作是否正常。"
+    },
+    {
+      "code": "4A03",
+      "name": "（对方局号不一致异常）",
+      "level": "",
+      "detail": "对方局号不一致。",
+      "action": "(1)请确认总局的设定、动作是否正常。"
+    },
+    {
+      "code": "4A04",
+      "name": "（无接收数据大小异常）",
+      "level": "",
+      "detail": "接收数据大小为0。",
+      "action": "详细[1]：bit0～7:对方局号"
+    },
+    {
+      "code": "4B",
+      "name": "暂时标志异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4B01",
+      "name": "（发送要求许可异常）",
+      "level": "",
+      "detail": "RX1F不OFF。",
+      "action": "(1)请确认CC-Link连接电缆。"
+    },
+    {
+      "code": "4B02",
+      "name": "（发送要求清除异常）",
+      "level": "",
+      "detail": "RX1F不ON。",
+      "action": "(2)请确认总局的设定、动作是否正常。"
+    },
+    {
+      "code": "4F",
+      "name": "其他的异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "4F01",
+      "name": "（WD异常）",
+      "level": "",
+      "detail": "CCLC为WD异常。",
+      "action": "(1)请交换CCLC。"
+    },
+    {
+      "code": "4F02",
+      "name": "（从错误履历的预备异常）",
+      "level": "",
+      "detail": "在错误履历缓冲中有错误信息。",
+      "action": "(2)请把预备错误编码用CC-Link使用说明书的错误编码来确认、对应。"
+    },
+    {
+      "code": "51",
+      "name": "初期化異常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "5100",
+      "name": "（I/O端口地址异常）",
+      "level": "",
+      "detail": "I/O端口地址错误。",
+      "action": "(1)请确认I/O端口地址。（请确认设定方法「OPT卡基本信息」的卡信息1的设定。）"
+    },
+    {
+      "code": "5101",
+      "name": "（程序段地址异常）",
+      "level": "",
+      "detail": "程序段地址有误。",
+      "action": "(1)请确认程序段地址。（请确认设定方法「OPT卡基本信息」的卡地址的设定。）"
+    },
+    {
+      "code": "5102",
+      "name": "（插入端口异常）",
+      "level": "",
+      "detail": "插入端口的指定有误。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5104",
+      "name": "（存储器读入异常）",
+      "level": "",
+      "detail": "存储器的读入异常。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡地址是否在竞争。"
+    },
+    {
+      "code": "5105",
+      "name": "（存储器检查异常）",
+      "level": "",
+      "detail": "存储器检查失败。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5108",
+      "name": "（F/W检查总结异常）",
+      "level": "",
+      "detail": "F/W的检查总结不同。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5109",
+      "name": "（F/W再起动异常）",
+      "level": "",
+      "detail": "F/W加载后、再起动失败。",
+      "action": "(2)请交换ＤｅｖｉｃｅＮｅｔ卡。"
+    },
+    {
+      "code": "510A",
+      "name": "（F/W加载异常）",
+      "level": "",
+      "detail": "F/W的加载失败。",
+      "action": "(2)请交换ＤｅｖｉｃｅＮｅｔ卡。"
+    },
+    {
+      "code": "510B",
+      "name": "（插入异常）",
+      "level": "",
+      "detail": "插入端口的指定有误。",
+      "action": ""
+    },
+    {
+      "code": "510D",
+      "name": "（I/O端口异常）",
+      "level": "",
+      "detail": "I/O端口异常。",
+      "action": ""
+    },
+    {
+      "code": "52",
+      "name": "COMMAND异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "5202",
+      "name": "（MAC ID 异常）",
+      "level": "",
+      "detail": "MAC ID编号的设定有误。",
+      "action": "请确认MAC ID编号的设定。（请确认设定方法「OPT卡基本信息」的卡信息2的设定。）"
+    },
+    {
+      "code": "5203",
+      "name": "（波特率异常）",
+      "level": "",
+      "detail": "波特率的设定有误。",
+      "action": "请确认波特率的设定。（请确认设定方法「OPT卡基本信息」的卡信息3的设定。）"
+    },
+    {
+      "code": "5204",
+      "name": "（MAC ID 重复异常）",
+      "level": "",
+      "detail": "MAC ID编号的设定有重复。",
+      "action": "请确认MAC ID编号的设定。（请确认设定方法「OP卡基本信息」的卡信息2的设定。）"
+    },
+    {
+      "code": "5208",
+      "name": "（扫描仪运行异常）",
+      "level": "",
+      "detail": "扫描仪已经在运行状态。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5209",
+      "name": "（总线 节点 脱机）",
+      "level": "",
+      "detail": "总线不为脱机。",
+      "action": "(2)请交换ＤｅｖｉｃｅＮｅｔ卡。"
+    },
+    {
+      "code": "520E",
+      "name": "（总线失误）",
+      "level": "",
+      "detail": "发生总线失误。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。"
+    },
+    {
+      "code": "520F",
+      "name": "（连接标志异常）",
+      "level": "",
+      "detail": "连接标志的设定有误。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5210",
+      "name": "（Explicit 缓冲异常）",
+      "level": "",
+      "detail": "Explicit 缓冲 大小有误。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5211",
+      "name": "（Strobe 缓冲异常）",
+      "level": "",
+      "detail": "Strobe 缓冲 大小有误。",
+      "action": "(2)请交换ＤｅｖｉｃｅＮｅｔ卡。"
+    },
+    {
+      "code": "5212",
+      "name": "（Path 缓冲异常）",
+      "level": "",
+      "detail": "Path 缓冲没有被初期化。",
+      "action": "(2)请交换ＤｅｖｉｃｅＮｅｔ卡。"
+    },
+    {
+      "code": "5213",
+      "name": "（Ack 失误）",
+      "level": "",
+      "detail": "Ack没有返回。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。"
+    },
+    {
+      "code": "53",
+      "name": "CAN通信异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "5301",
+      "name": "（总线警告）",
+      "level": "",
+      "detail": "超越容许误差的波特率等、在也许会引起重大通信障碍的状态。\n发生了在物理层的错误 (电气的噪声、信号的衰减、连接不安定的连接器等)。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。"
+    },
+    {
+      "code": "5302",
+      "name": "（总线关闭）",
+      "level": "",
+      "detail": "发生了波特率的设定错误等的重大通信障碍、或者是在物理层的错误 (短路、开放等)。",
+      "action": ""
+    },
+    {
+      "code": "5304",
+      "name": "（发送 Ａｃｋ 错误）",
+      "level": "",
+      "detail": "对于发送了的数据 Ack 没有在 25 ～ 50 ms 以内返回。在网络里没有其他的节点存在(或者没有在线) 。",
+      "action": ""
+    },
+    {
+      "code": "5305",
+      "name": "（发送暂停）",
+      "level": "",
+      "detail": "处理中的发送过程没有在 25 ～ 50 ms 以内完成。具有更高的优先度的消息、因为过渡的集中、消息的发送被中断。",
+      "action": ""
+    },
+    {
+      "code": "5306",
+      "name": "（接收缓冲超越运行）",
+      "level": "",
+      "detail": "以超越应用程序的处理速度从总线消息被发送。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。"
+    },
+    {
+      "code": "5307",
+      "name": "（消息的消失）",
+      "level": "",
+      "detail": "把消息从接收缓冲器取出之前下一个消息从总线收取。",
+      "action": "(2)请确认ＤｅｖｉｃｅＮｅｔ的总局。"
+    },
+    {
+      "code": "5310",
+      "name": "（CAN 总线错误）",
+      "level": "",
+      "detail": "CAN 的通信错误被检出。电缆和连接器等物理性的传送零件的不良。或者是、发生了源自外部的过大的噪声。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。"
+    },
+    {
+      "code": "5311",
+      "name": "（总线电源检出）",
+      "level": "",
+      "detail": "通信电源没有被供给。",
+      "action": "请确认ＤｅｖｉｃｅＮｅｔ的通信电源。"
+    },
+    {
+      "code": "54",
+      "name": "固件1异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "5400",
+      "name": "（主要应用程序异常）",
+      "level": "",
+      "detail": "在固件发生了运行时间错误。",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "55",
+      "name": "固件2异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "5501",
+      "name": "（RAM 数据试验异常）",
+      "level": "",
+      "detail": "固件在RAM数据试验中检出异常",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5502",
+      "name": "（RAM 地址试验异常）",
+      "level": "",
+      "detail": "固件在RAM地址试验中检出异常",
+      "action": "(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。"
+    },
+    {
+      "code": "5503",
+      "name": "（RAM A16地址试验异常）",
+      "level": "",
+      "detail": "固件在检查RAM A16信号期间检出异常。",
+      "action": "(2)请交换ＤｅｖｉｃｅＮｅｔ卡。"
+    },
+    {
+      "code": "5504",
+      "name": "（RAM A17地址试验异常）",
+      "level": "",
+      "detail": "固件在检查RAM A17信号期间检出异常。",
+      "action": ""
+    },
+    {
+      "code": "5505",
+      "name": "（组件检查总结异常）",
+      "level": "",
+      "detail": "固件检出检查总结异常",
+      "action": ""
+    },
+    {
+      "code": "5506",
+      "name": "（Can复位标志异常）",
+      "level": "",
+      "detail": "固件在Can 控制器的测试中检出异常。",
+      "action": ""
+    },
+    {
+      "code": "5507",
+      "name": "（Can 数据测试异常）",
+      "level": "",
+      "detail": "固件在Can 控制器的数据总线测试中检出异常。",
+      "action": ""
+    },
+    {
+      "code": "5508",
+      "name": "（Can 地质测试异常）",
+      "level": "",
+      "detail": "固件在Can 控制器的地址总线测试中检出异常。",
+      "action": ""
+    },
+    {
+      "code": "5509",
+      "name": "（NVRAM 数据异常）",
+      "level": "",
+      "detail": "固件在NVRAM检出不知道的信息",
+      "action": ""
+    },
+    {
+      "code": "550A",
+      "name": "（不可实行异常）",
+      "level": "",
+      "detail": "没有生成为了实行应用程序组件的排列方法。",
+      "action": ""
+    },
+    {
+      "code": "550B",
+      "name": "（应用程序初期化异常）",
+      "level": "",
+      "detail": "固件在应用程序组件的初期化时检出异常。",
+      "action": ""
+    },
+    {
+      "code": "550C",
+      "name": "（应用程序初期化编码异常）",
+      "level": "",
+      "detail": "固件在应用程序组件的初期化时检出异常。",
+      "action": ""
+    },
+    {
+      "code": "550D",
+      "name": "（应用程序终了）",
+      "level": "",
+      "detail": "应用程序组件终了\n(异常的状态)",
+      "action": ""
+    },
+    {
+      "code": "550E",
+      "name": "（应用程序致命的异常）",
+      "level": "",
+      "detail": "发生了致命的运行时间错误。",
+      "action": ""
+    },
+    {
+      "code": "550F",
+      "name": "（插入异常）",
+      "level": "",
+      "detail": "发生了没有预测到的插入。",
+      "action": ""
+    },
+    {
+      "code": "5516",
+      "name": "（活动 信号 溢出）",
+      "level": "",
+      "detail": "活动信号溢出。",
+      "action": ""
+    },
+    {
+      "code": "5517",
+      "name": "（用户计时器插入多重异常）",
+      "level": "",
+      "detail": "用户计时器插入有多重的发生。",
+      "action": ""
+    },
+    {
+      "code": "5518",
+      "name": "（Can插入异常）",
+      "level": "",
+      "detail": "在Can插入有异常发生。",
+      "action": ""
+    },
+    {
+      "code": "5519",
+      "name": "（系统计时器插入多重异常）",
+      "level": "",
+      "detail": "系统计时器插入有多重发生。",
+      "action": ""
+    },
+    {
+      "code": "551A",
+      "name": "（不完全插入）",
+      "level": "",
+      "detail": "发生了不当的插入。",
+      "action": ""
+    },
+    {
+      "code": "551B",
+      "name": "（资料库溢出）",
+      "level": "",
+      "detail": "资料库溢出。",
+      "action": ""
+    },
+    {
+      "code": "5563",
+      "name": "（其他的异常）",
+      "level": "",
+      "detail": "发生不被预测的状态。",
+      "action": ""
+    },
+    {
+      "code": "62",
+      "name": "浮动小数点0除算错误",
+      "level": "轻微故障",
+      "detail": "进行了0除算",
+      "action": "请确认控制组件、模块、芯片以及数据参数。"
+    },
+    {
+      "code": "63",
+      "name": "浮动小数点无效演算错误",
+      "level": "轻微故障",
+      "detail": "进行了无效演算",
+      "action": "请确认控制组件、模块、芯片以及数据参数。"
+    },
+    {
+      "code": "76",
+      "name": "PEROM输入次数限制错误",
+      "level": "轻微故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "7601",
+      "name": "（区段#0～#63错误）",
+      "level": "",
+      "detail": "在区段#0～#63输入次数超过了限制（10000次）。",
+      "action": "请交换PEROM。"
+    },
+    {
+      "code": "7602",
+      "name": "（区段#64～#127错误）",
+      "level": "",
+      "detail": "在区段#64～#127输入次数超过了限制（10000次）。",
+      "action": "："
+    },
+    {
+      "code": "7620",
+      "name": "（区段#2016～#2047错误）",
+      "level": "",
+      "detail": "在区段#2016～#2047输入次数超过了限制（10000次）。",
+      "action": "bit31:相符合区段第63"
+    },
+    {
+      "code": "78",
+      "name": "FLASH输入次数限制错误",
+      "level": "轻微故障",
+      "detail": "向FLASH的输入次数超过了限制（100000次）。",
+      "action": "请交换MCC。"
+    },
+    {
+      "code": "81",
+      "name": "任务错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "8101",
+      "name": "（无任务#1错误）",
+      "level": "",
+      "detail": "在设定方法图表的任务1被指定的任务不存在。",
+      "action": "请确认设定方法「系统关系」的任务设定。"
+    },
+    {
+      "code": "8108",
+      "name": "（无任务#8错误）",
+      "level": "",
+      "detail": "在设定方法图表的任务8被指定的任务不存在。",
+      "action": ""
+    },
+    {
+      "code": "82",
+      "name": "任务超越运行",
+      "level": "轻微故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "8201",
+      "name": "（任务#1超越运行）",
+      "level": "",
+      "detail": "在设定方法图表的任务1中为被指定的任务发生了超越运行。",
+      "action": "请延长在设定方法「系统关系」中相符合的属性的实行周期时间。"
+    },
+    {
+      "code": "8208",
+      "name": "（任务#8超越运行）",
+      "level": "",
+      "detail": "在设定方法图表的任务8中为被指定的任务发生了超越运行。",
+      "action": "（读入值×144ns）"
+    },
+    {
+      "code": "8210",
+      "name": "（数据收集任务超越运行）",
+      "level": "",
+      "detail": "在数据收集任务发生了超越运行。",
+      "action": "在设定方法「系统关系」中、请延长插入计时器周期／进度器周期／高速属性周期的任何一个时间。"
+    },
+    {
+      "code": "83",
+      "name": "错误等级再定义错误",
+      "level": "轻微故障",
+      "detail": "错误水平的再定义方法是规定外的。",
+      "action": "请确认设定方法「USR错误水平再定义」中的设定方法是否符合规定。"
+    },
+    {
+      "code": "84",
+      "name": "错误缓冲FULL错误",
+      "level": "轻微故障",
+      "detail": "发生的错误频率非常高、抽时间检出。",
+      "action": "请清除各种错误的原因。"
+    },
+    {
+      "code": "91",
+      "name": "初期输入例外错误",
+      "level": "重大故障",
+      "detail": "CPU(SH-4：SH7750）的手册参照。",
+      "action": "(1)请交换MCC。"
+    },
+    {
+      "code": "92",
+      "name": "命令地址/数据地址错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": "(2)如果要让特殊的软件运作的话请参照CPU的手册确认程序内容。"
+    },
+    {
+      "code": "93",
+      "name": "数据地址错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": "(2)如果要让特殊的软件运作的话请参照CPU的手册确认程序内容。"
+    },
+    {
+      "code": "94",
+      "name": "命令TLB/数据TLB失误例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "95",
+      "name": "数据TLB失误例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": "详细[2]：发生SR（SSR）"
+    },
+    {
+      "code": "96",
+      "name": "命令TLB/数据TLB",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "97",
+      "name": "数据TLB保护违反例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "98",
+      "name": "一般不当命令例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "99",
+      "name": "安排不当命令例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "9A",
+      "name": "一般FPU抑制例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "9B",
+      "name": "安排FPU抑制例外错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B1",
+      "name": "无控制组件错误",
+      "level": "重大故障",
+      "detail": "在设定方法图表指定的控制组件不存在。",
+      "action": "请确认在设定方法「项目定义」指定的控制组件是否在目标上存在。"
+    },
+    {
+      "code": "B2",
+      "name": "无控制BLOOK错误",
+      "level": "重大故障",
+      "detail": "在控制组件设定的控制BLOOK(控制模块和控制芯片)不存在",
+      "action": "请确认在控制组件正在使用的控制模块、控制芯片是否在目标上存在。"
+    },
+    {
+      "code": "B3",
+      "name": "无控制芯片错误",
+      "level": "重大故障",
+      "detail": "在控制模块指定的控制芯片不存在。",
+      "action": "请确认在控制模块正在使用的控制芯片是否在目标存在。"
+    },
+    {
+      "code": "B4",
+      "name": "无控制程序评语错误",
+      "level": "警报",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B401",
+      "name": "（无控制组件评语错误）",
+      "level": "",
+      "detail": "在设定方法图表指定的控制组件的评语图表不存在。",
+      "action": "请确认控制组件的评语是否在目标上存在。"
+    },
+    {
+      "code": "B402",
+      "name": "（无控制BLOOK评语错误）",
+      "level": "",
+      "detail": "在控制组件指定的控制BLOOK（控制组件or控制芯片）的评语图表不存在。",
+      "action": "请确认控制组件、控制芯片的评语图表是否在目标上存在。"
+    },
+    {
+      "code": "B5",
+      "name": "控制组件内部定义错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B501",
+      "name": "（下一步的实行BLOOKID编号错误）",
+      "level": "",
+      "detail": "在控制组件内任意的控制BLOOK、下一个被实行的区域ID编号为设定范围外。",
+      "action": "请把在控制组件内正在使用的控制BLOOKD编号设为1～199、201～399。"
+    },
+    {
+      "code": "B502",
+      "name": "（总和BLOOK数错误）",
+      "level": "",
+      "detail": "控制组件内的控制BLOOK数的合计超过了限制。",
+      "action": "请把控制组件内正在使用的控制BLOOK的总数设为各时间属性199BLOOK以下。"
+    },
+    {
+      "code": "B503",
+      "name": "（内部连接BLOOKD编号错误）",
+      "level": "",
+      "detail": "控制组件内的控制BLOOK之间的连接、连接处BLOOK的ID编号为设定范围外。",
+      "action": "请把从控制组件内的各控制BLOOK来的连接处ID编号设定为1～199、201～399、998、999。"
+    },
+    {
+      "code": "B504",
+      "name": "（内部链接BLOOK端口编号错误）",
+      "level": "",
+      "detail": "控制组件内的控制BLOOK之间的连接、连接处BLOOK的端口编号在连接处BLOOK超过了被定义的端口数。",
+      "action": "请把从控制组件内的各控制BLOOK来的连接处端口编号设为连接处的端口定义数以下。"
+    },
+    {
+      "code": "B6",
+      "name": "控制组件I/O定义错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B601",
+      "name": "（输入端口数定义错误）",
+      "level": "",
+      "detail": "控制组件的输入端口数的定义为设定范围外。",
+      "action": "请把控制组件的输入端口使用数定义设为100以下。"
+    },
+    {
+      "code": "B602",
+      "name": "（输入端口编号错误（1））",
+      "level": "",
+      "detail": "在控制组件连接指定的输入端口编号超过了在组件被定义的端口数。（从BLOOK连接时）",
+      "action": "请把控制组件的输入端口使用数定义增加、或者是把连接设为定义内。"
+    },
+    {
+      "code": "B603",
+      "name": "（输入端口编号错误（2））",
+      "level": "",
+      "detail": "在控制组件连接指定的输入端口编号超过了在组件被定义了的端口数。（从输出端口的连接时）",
+      "action": "请把控制组件的输入端口使用数定义增加、或者是把连接设为定义内。"
+    },
+    {
+      "code": "B604",
+      "name": "（输入端口编号错误（3））",
+      "level": "",
+      "detail": "在控制组件连接指定的输入端口编号超过了在组件被定义了的端口数。（从测试要点的连接时）",
+      "action": "请把控制组件的输入端口使用数定义增加、或者是把连接设为定义内。"
+    },
+    {
+      "code": "B605",
+      "name": "（输出端口数定义错误）",
+      "level": "",
+      "detail": "控制组件的输出端口数的定义为设定范围外。",
+      "action": "请把控制组件的输出端口使用数定义设为100以下。"
+    },
+    {
+      "code": "B606",
+      "name": "（无输出端口定义错误）",
+      "level": "",
+      "detail": "控制组件的输出端口数被定义了、但是连接完全没有被指定。",
+      "action": "至少请指定一个端口。"
+    },
+    {
+      "code": "B607",
+      "name": "（输出端口的BLOOKID编号错误）",
+      "level": "",
+      "detail": "从控制组件的输出端口的连接、连接处BLOOK的ID编号为设定范围外",
+      "action": "请把从控制组件的各输出端口的连接处ID编号设为1～199、201～399、998、999と。"
+    },
+    {
+      "code": "B608",
+      "name": "（输出端口的区域端口编号错误）",
+      "level": "",
+      "detail": "从控制组件的输出端口的连接、连接处BLOOK的端口编号超过了在连接处BLOOK被定义了的端口数。",
+      "action": "请把从控制组件的各输出端口的连接处端口编号设为连接处得端口定义数以下。"
+    },
+    {
+      "code": "B609",
+      "name": "（数据参数编号错误（1））",
+      "level": "",
+      "detail": "控制组件的连接处数据参数编号为设定范围外。（从BLOOK的连接时）",
+      "action": "请把要连接的数据参数编号设为249以下。"
+    },
+    {
+      "code": "B60A",
+      "name": "（数据参数编号错误（2））",
+      "level": "",
+      "detail": "控制组件的连接处数据参数编号为设定范围外。（从输出端口的连接时）",
+      "action": "请把要连接的数据参数编号设为249以下。"
+    },
+    {
+      "code": "B60B",
+      "name": "（数据参数编号错误（3））",
+      "level": "",
+      "detail": "控制组件的连接处数据参数编号为设定范围外。（从测试要点的连接时）",
+      "action": "请把要连接的数据参数编号设为249以下。"
+    },
+    {
+      "code": "B60C",
+      "name": "（测试要点的BLOOKID编号错误）",
+      "level": "",
+      "detail": "从控制组件的测试要点的连接、连接处BLOOK的ID编号为设定范围外。",
+      "action": "请控制组件内的各测试要点的连接处ID编号设为1～199、201～399、998、999。"
+    },
+    {
+      "code": "B60D",
+      "name": "（测试要点的BLOOK端口编号错误）",
+      "level": "",
+      "detail": "从控制组件测试要点的连接、连接处BLOOK的端口编号超过了在连接处BLOOK被定义了的端口数。",
+      "action": "请把控制组件内各测试要点的连接处端口编号设为连接处的端口定义数以下。"
+    },
+    {
+      "code": "B7",
+      "name": "控制模块内部定义错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B701",
+      "name": "（下一步的实行芯片编号错误）",
+      "level": "",
+      "detail": "控制模块内任意的控制芯片、下一步要被实行的芯片的ID编号为设定范围外。",
+      "action": "请把控制模块内正在使用的控制芯片ID编号设为1～29。"
+    },
+    {
+      "code": "B702",
+      "name": "（总和芯片数错误）",
+      "level": "",
+      "detail": "控制模块内的控制芯片数的合计超过了限制。",
+      "action": "请把控制模块内正在使用的控制芯片的总数设为29区域以下。"
+    },
+    {
+      "code": "B703",
+      "name": "（内部连接芯片ID编号错误）",
+      "level": "",
+      "detail": "控制模块内的控制芯片之间的连接、连接处芯片的ID编号为设定范围外。",
+      "action": "请把控制模块内的各控制芯片的连接处ID编号设为1～29、99。"
+    },
+    {
+      "code": "B704",
+      "name": "（内部连接芯片端口编号错误）",
+      "level": "",
+      "detail": "控制模块内的控制芯片之间的连接、连接处芯片的端口编号超过了在连接处被定义了的端口数。",
+      "action": "请把从控制模块内的各控制芯片的连接处端口编号设为连接处的端口定义数以下。"
+    },
+    {
+      "code": "B8",
+      "name": "控制模块I/O定义错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B801",
+      "name": "（输入端口数定义错误）",
+      "level": "",
+      "detail": "控制模块的输入端口数的定义为设定范围外。",
+      "action": "请把控制模块的输入端口使用数定义设为32以下。"
+    },
+    {
+      "code": "B802",
+      "name": "（输入端口编号错误）",
+      "level": "",
+      "detail": "在控制模块连接指定的输入端口编号超过了在组件被定义了的端口数。",
+      "action": "请增加控制模块的输入端口使用数定义、或者是把连接设为定义内。"
+    },
+    {
+      "code": "B805",
+      "name": "（输出端口数定义错误）",
+      "level": "",
+      "detail": "控制模块的输出端口数的定义为设定范围外。",
+      "action": "请把控制模块的输出端口使用数定义设为8以下。"
+    },
+    {
+      "code": "B806",
+      "name": "（无输出端口定义错误）",
+      "level": "",
+      "detail": "控制模块的输出端口数的定义被完成了、但是连接完全没有被指定。",
+      "action": "至少1个端口的连接请指定。"
+    },
+    {
+      "code": "B807",
+      "name": "（输出端口的芯片ID编号错误）",
+      "level": "",
+      "detail": "从控制模块的输出端口的连接、连接处芯片的ID编号为设定范围外。",
+      "action": "请把控制模块的各输出端口的连接处ID编号设为1～29。"
+    },
+    {
+      "code": "B808",
+      "name": "（输出端口的芯片端口编号错误）",
+      "level": "",
+      "detail": "从控制模块的输出端口的连接，连接处芯片的端口编号超过了在连接处芯片被定义了的端口数。",
+      "action": "请把从控制模块的各输出端口的连接处端口编号设为连接处得端口定义数以下。"
+    },
+    {
+      "code": "B9",
+      "name": "控制芯片I/O定义错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "B901",
+      "name": "（输入端口数定义错误）",
+      "level": "",
+      "detail": "控制芯片的输入端口数的定义为设定范围外。",
+      "action": "请把控制芯片的输入端口使用数定义设为8以下。"
+    },
+    {
+      "code": "B905",
+      "name": "（输出端口数定义错误）",
+      "level": "",
+      "detail": "控制芯片的输出端口数的定义为设定范围外。",
+      "action": "请把控制芯片的输出端口使用数定义设为8以下。"
+    },
+    {
+      "code": "BA",
+      "name": "RTB领域最大限度错误",
+      "level": "重大故障",
+      "detail": "要展开的芯片的总数超过了RTB领域的限制。",
+      "action": "请把全部芯片数的使用数设为32000以下。"
+    },
+    {
+      "code": "BB",
+      "name": "BBP工作领域最大限度错误",
+      "level": "重大故障",
+      "detail": "工作的使用总数超过了BBP工作领域的限制。",
+      "action": "请把全部工作领域的使用数设为32以下。"
+    },
+    {
+      "code": "BC",
+      "name": "无RTB相符合领域错误",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "BC01",
+      "name": "（无RTB相符合领域错误（1））",
+      "level": "",
+      "detail": "从各端口被指定的连接处在RTB不存在。（从区域的连接时）",
+      "action": "请确认控制包装、控制组件的程序。"
+    },
+    {
+      "code": "BC02",
+      "name": "（无RTB相符合领域错误（2））",
+      "level": "",
+      "detail": "从各端口被指定的连接处在RTB不存在。（从输出端口的连接时）",
+      "action": "请确认控制模块、控制组件的程序。"
+    },
+    {
+      "code": "BC03",
+      "name": "（无RTB相符合领域错误（3））",
+      "level": "",
+      "detail": "从各端口被指定的连接在RTB不存在。（从测试要点的连接时）",
+      "action": "请确认控制模块、控制组件的程序。"
+    },
+    {
+      "code": "BC04",
+      "name": "（无RTB相符合领域错误（4））",
+      "level": "",
+      "detail": "从各端口被指定的连接在RTB不存在。（从区域输出端口的连接时）",
+      "action": "请确认控制模块、控制组件的程序。"
+    },
+    {
+      "code": "BD",
+      "name": "项目重复错误",
+      "level": "重大故障",
+      "detail": "在设定方法桌面指定了的项目发生重复。",
+      "action": "在设定方法「项目定义」请把要指定的项目编号设为完全不同的编号。"
+    },
+    {
+      "code": "C1",
+      "name": "无从动异常",
+      "level": "重大故障",
+      "detail": "无法发现从动局",
+      "action": "(1)请确认附属局的设定（局号、动作方式）是否正常。"
+    },
+    {
+      "code": "C3",
+      "name": "CRC异常",
+      "level": "重大故障",
+      "detail": "抽样比特有误、或者是在16Bit内连续检出比特有误。",
+      "action": "(1)请确认HMAN连接电缆。"
+    },
+    {
+      "code": "C4",
+      "name": "框架异常",
+      "level": "重大故障",
+      "detail": "\"1\"连续检出8个以上的框架。",
+      "action": "(2)请把通信电缆和噪声源分离开。"
+    },
+    {
+      "code": "C5",
+      "name": "超越运行异常",
+      "level": "重大故障",
+      "detail": "在接收中接收缓冲的数据被覆盖。",
+      "action": "请交换HMAN卡。"
+    },
+    {
+      "code": "C6",
+      "name": "底面通过异常",
+      "level": "重大故障",
+      "detail": "在发送中通信用存储器的读出有异常。",
+      "action": ""
+    },
+    {
+      "code": "C7",
+      "name": "记号暂停异常",
+      "level": "重大故障",
+      "detail": "记号的返还超过了记号返还等待时间。",
+      "action": "(1)请确认附属局的设定（局号、动作方式）是否正常。"
+    },
+    {
+      "code": "C8",
+      "name": "回复暂停异常",
+      "level": "重大故障",
+      "detail": "回复的返还超过了回复返还等待时间。",
+      "action": "(2)请确认HMAN连接电缆。"
+    },
+    {
+      "code": "C9",
+      "name": "处理序列异常",
+      "level": "重大故障",
+      "detail": "在通信数据的ID有失配。",
+      "action": "(3)请确认HMAN通信电源是否在4.9V以上。"
+    },
+    {
+      "code": "D1",
+      "name": "SCC#1异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D100",
+      "name": "（超越速度）",
+      "level": "",
+      "detail": "马达运转速度在规定值以上。",
+      "action": "(1)請把超速檢出設定值設定在適當的水平。\n\n(2)請確認速度指令值是否超過額定被輸入。\n\n(3)請確認 PG 脈衝數是否被正確設定。"
+    },
+    {
+      "code": "D101",
+      "name": "（PG断线）",
+      "level": "",
+      "detail": "PG的配线没有被正确的连接。",
+      "action": "請確認 PG 連接電纜、正確的配線。\n\n△1　如果用 LDU 等來分配出 PG 脈衝，就無法檢出 PG 斷線。"
+    },
+    {
+      "code": "D102",
+      "name": "（直流过电流/IPM错误）",
+      "level": "",
+      "detail": "在PAU内部正在使用的IPM（能量组件）发生异常。",
+      "action": "(1)请延长加速时间或者是和大容量的PAU进行交换。"
+    },
+    {
+      "code": "D103",
+      "name": "（交流过电流）",
+      "level": "",
+      "detail": "随着冲击负载等PAU的输出电流成为额定电流的约200％以上。",
+      "action": "(1)请延长加速时间或者是和大容量的PAU进行交换。"
+    },
+    {
+      "code": "D104",
+      "name": "（过电压）",
+      "level": "",
+      "detail": "根据马达制动时的回生能量PAU内部的主回路直流电压成为规定值以上。",
+      "action": "(1)请延长减速时间。"
+    },
+    {
+      "code": "D105",
+      "name": "（不足电压）",
+      "level": "",
+      "detail": "在运作中PAU的主回路电源电压成为规定值以下。",
+      "action": "(1)请确认有无停电以及瞬时停电。"
+    },
+    {
+      "code": "D106",
+      "name": "（电动机A 过负荷）",
+      "level": "",
+      "detail": "PAU的电子探热器把因为超载引起的马达和主回路能量组件的过热。从输出电流探知到。",
+      "action": "(1)请把探热器设定值设为适当的水平。"
+    },
+    {
+      "code": "D107",
+      "name": "（电动机B 过负荷）",
+      "level": "",
+      "detail": "PAU的电子探热器把因为超载引起的马达和主回路能量组件的过热。从输出电流探知到。",
+      "action": "(1)请把探热器设定值设为适当的水平。"
+    },
+    {
+      "code": "D108",
+      "name": "（逆变器 过负荷）",
+      "level": "",
+      "detail": "PAU的电子探热器把因为超载引起的马达和主回路能量组件的过热。从输出电流探知到。",
+      "action": "(2)请正确设定马达（种类、极数、容量）。"
+    },
+    {
+      "code": "D109",
+      "name": "（接地）",
+      "level": "",
+      "detail": "在PAU的输出侧发生地络，过电流流过。",
+      "action": "请确认是否有马达、电线的绝缘不良而发生地络。"
+    },
+    {
+      "code": "D10A",
+      "name": "（变频器 过电压）",
+      "level": "",
+      "detail": "因为马达制动时的回生能量PAU内部的主回路直流电压成为规定值以上。",
+      "action": "(1)请延长减速时间。"
+    },
+    {
+      "code": "D10C",
+      "name": "（3相不平衡）",
+      "level": "",
+      "detail": "3相电流的平衡发生异常",
+      "action": "请确认是否有马达、电线的绝缘不良而发生地络。"
+    },
+    {
+      "code": "D10D",
+      "name": "（欠相）",
+      "level": "",
+      "detail": "输出的配线没有被正确的连接。",
+      "action": "请确认输出电缆、正常的配线。"
+    },
+    {
+      "code": "D10E",
+      "name": "（参数失配）",
+      "level": "",
+      "detail": "参数的组合有异常。",
+      "action": "请确认参数。"
+    },
+    {
+      "code": "D10F",
+      "name": "（其他异常）",
+      "level": "",
+      "detail": "SCC成为WDT异常。",
+      "action": "请把SCC进行交换。"
+    },
+    {
+      "code": "D110",
+      "name": "（编码器通信异常）",
+      "level": "",
+      "detail": "PG的配线没有被正常连接。",
+      "action": "(1)请确认PG连接电缆、正常配线。"
+    },
+    {
+      "code": "D2",
+      "name": "SCC#2异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D3",
+      "name": "SCC#3异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D4",
+      "name": "SCC#4异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D5",
+      "name": "SCC#5异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D6",
+      "name": "SCC#6异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D7",
+      "name": "SCC#7异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "D8",
+      "name": "SCC#8异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1",
+      "name": "HMAN从动#1异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1D0",
+      "name": "（超速）",
+      "level": "",
+      "detail": "对于错误编码「E1～E7」的错误辅助编码、即使是同一编码",
+      "action": ""
+    },
+    {
+      "code": "E1D1",
+      "name": "（马达运转异常）",
+      "level": "",
+      "detail": "也会根据作为对象的附属机种，错误的内容可能不同。",
+      "action": ""
+    },
+    {
+      "code": "E1D2",
+      "name": "（直流过电流）",
+      "level": "",
+      "detail": "关于各错误辅助编码的详细的名称、内容、以及处置方法等，",
+      "action": ""
+    },
+    {
+      "code": "E1D3",
+      "name": "（过电流）",
+      "level": "",
+      "detail": "请参照各附属机种的使用说明书。",
+      "action": ""
+    },
+    {
+      "code": "E1D4",
+      "name": "（过电压）",
+      "level": "",
+      "detail": "<根据从动机种的个别的使用说明书>",
+      "action": ""
+    },
+    {
+      "code": "E1D5",
+      "name": "（不足电压）",
+      "level": "",
+      "detail": "①AF-1800α的情况下",
+      "action": ""
+    },
+    {
+      "code": "E1D6",
+      "name": "（超载）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1D7",
+      "name": "（散热过热）",
+      "level": "",
+      "detail": "（对错误辅助编码「DX」的X部分进行10进表示的内容、对应上述",
+      "action": ""
+    },
+    {
+      "code": "E1D8",
+      "name": "（马达过热）",
+      "level": "",
+      "detail": "使用说明书内得错误编号下2位部分。）",
+      "action": ""
+    },
+    {
+      "code": "E1D9",
+      "name": "（马达通风机超负荷）",
+      "level": "",
+      "detail": "②AF-1800α/AP-5200（组件控制器）的情况下",
+      "action": ""
+    },
+    {
+      "code": "E1DB",
+      "name": "（HMAN通信错误）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1DC",
+      "name": "（并行暂停）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1DD",
+      "name": "（无并行插入）",
+      "level": "",
+      "detail": "（关于错误辅助编码「DX」、和①同样。关于错误辅助编码",
+      "action": ""
+    },
+    {
+      "code": "E1DE",
+      "name": "（并行数据异常）",
+      "level": "",
+      "detail": "「EF」、本系统内错误履历的详细[1]信息、",
+      "action": ""
+    },
+    {
+      "code": "E1E1",
+      "name": "（奇偶校验误差）",
+      "level": "",
+      "detail": "※",
+      "action": ""
+    },
+    {
+      "code": "E1E2",
+      "name": "（总结检查错误）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1E3",
+      "name": "（框架错误）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1E4",
+      "name": "（超越运作错误）",
+      "level": "",
+      "detail": "③MAN/AF-4300 ADAPTER UNIT的情况下",
+      "action": ""
+    },
+    {
+      "code": "E1E5",
+      "name": "（协议错误）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1E6",
+      "name": "（ASCII码错误）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1E7",
+      "name": "（接收缓冲超越）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1E8",
+      "name": "（接收暂停）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1E9",
+      "name": "（处理序列异常）",
+      "level": "",
+      "detail": "关于左边记述的错误辅助编码的名称、记载",
+      "action": ""
+    },
+    {
+      "code": "E1EA",
+      "name": "（指令异常）",
+      "level": "",
+      "detail": "着作为代表性从动的下述机种的内容。",
+      "action": ""
+    },
+    {
+      "code": "E1EB",
+      "name": "（参数异常）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1EC",
+      "name": "（逆变器连接异常）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1ED",
+      "name": "（实行不可）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1EE",
+      "name": "（时限到达异常）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E1EF",
+      "name": "（控制器异常）",
+      "level": "",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E2",
+      "name": "HMAN附属#2异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E3",
+      "name": "HMAN附属#3异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E4",
+      "name": "HMAN附属#4异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E5",
+      "name": "HMAN附属#5异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E6",
+      "name": "HMAN附属#6异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    },
+    {
+      "code": "E7",
+      "name": "HMAN附属#7异常",
+      "level": "重大故障",
+      "detail": "",
+      "action": ""
+    }
+  ]
+    };
+
+    // Excel 將部分處置方法拆在下一列；合併同一錯誤碼的續行內容。
+    const ACTION_CONTINUATIONS = {"B60C":"请控制组件内的各测试要点的连接处ID编号设为1～199、201～399、998、999。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:测试要点编号\r\n\r\nbit24～31:部位编号","B502":"请把控制组件内正在使用的控制BLOOK的总数设为各时间属性199BLOOK以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","D80":"（参照SCC#1）\r\n\r\n处置方法","B608":"请把从控制组件的各输出端口的连接处端口编号设为连接处得端口定义数以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:组件的\r\n\r\n输出端口编号\r\n\r\nbit24～31:部位编号\r\n\r\n处置方法","D20":"（参照SCC#1）","C9":"(3)请确认HMAN通信电源是否在4.9V以上。\r\n\r\n处置方法","B402":"请确认控制组件、控制芯片的评语图表是否在目标上存在。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","BB":"请把全部工作领域的使用数设为32以下。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","C3":"(1)请确认HMAN连接电缆。","2805":"(1)设定方法MMLC2的「卡信息1」的标准，请确认从动的设定。","E3":"（和HMAN附属#1同样）","4401":"请确认相符合开关的设定。","4701":"请交换CCLC。\r\n\r\n详细[2]：Bit0:预备异常(1)\r\n\r\nBit15:预备准备状态(1)","91":"(1)请交换MCC。","C7":"(1)请确认附属局的设定（局号、动作方式）是否正常。","C4":"(2)请把通信电缆和噪声源分离开。","62":"请确认控制组件、模块、芯片以及数据参数。","B702":"请把控制模块内正在使用的控制芯片的总数设为29区域以下。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号\r\n\r\n处置方法","D40":"（参照SCC#1）","45":"请交换CCLC。\r\n\r\n处置方法","3602":"(2)请确认串行的设定。\r\n\r\n(3)请交换OPU。","49":"(1)请确认CC-Link连接电缆。\r\n\r\n(2)请确认他局是否正常。\r\n\r\n处置方法","8210":"在设定方法「系统关系」中、请延长插入计时器周期／进度器周期／高速属性周期的任何一个时间。\r\n\r\n详细[1]：实行时间最大值\r\n\r\n（读入值×144ns）\r\n\r\n处置方法","B609":"请把要连接的数据参数编号设为249以下。\r\n\r\n详细[1]：bit0～7:BLOOK的\r\n\r\n输入端口编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","C5":"请交换HMAN卡。","5400":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。\r\n\r\n(2)请确认主要错误编码,add错误编码。\r\n\r\n(3)请交换ＤｅｖｉｃｅＮｅｔ卡。\r\n\r\n详细[1]：bit0～15:add错误编码\r\n\r\nbit16～31:主要错误编码","4610":"请交换CCLC。","5208":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","3A01":"请确认MMLC2、MMSC的安装状态。\r\n\r\n详细[1]：bit16～31:MMLC2\r\n\r\n安排编号","B807":"请把控制模块的各输出端口的连接处ID编号设为1～29。\r\n\r\n详细[1]：bit0～7:模块的\r\n\r\n输出端口编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号\r\n\r\n处置方法","B2":"请确认在控制组件正在使用的控制模块、控制芯片是否在目标上存在。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23BLOOK编号\r\n\r\nbit24～31:部位编号","B601":"请把控制组件的输入端口使用数定义设为100以下。\r\n\r\n详细[1]：bit0～23:0\r\n\r\nbit24～31:部位编号\r\n\r\n处置方法","BC04":"请确认控制模块、控制组件的程序。\r\n\r\n详细[1]：bit0～7:BLOOK的\r\n\r\n输出端口编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","4A02":"(1)请确认总局的设定、动作是否正常。","5204":"请确认MAC ID编号的设定。（请确认设定方法「OP卡基本信息」的卡信息2的设定。）","B701":"请把控制模块内正在使用的控制芯片ID编号设为1～29。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","B501":"请把在控制组件内正在使用的控制BLOOKD编号设为1～199、201～399。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","3A03":"(1)请确认设定方法MMLC2的「卡信息2」的连接附属设定。\r\n\r\n(2)请确认MMLC电缆。\r\n\r\n(3)请确认MCU的电源有无OFF。\r\n\r\n详细[1]：bit0～15:MMLC2\r\n\r\n附属编号\r\n\r\nBit16～31:MMLC2\r\n\r\n安排编号","B805":"请把控制模块的输出端口使用数定义设为8以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","5301":"(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ的通信电源。\r\n\r\n(3)请确认ＤｅｖｉｃｅＮｅｔ的总局。","B605":"请把控制组件的输出端口使用数定义设为100以下。\r\n\r\n详细[1]：bit0～23:0\r\n\r\nbit24～31:部位编号","5101":"(1)请确认程序段地址。（请确认设定方法「OPT卡基本信息」的卡地址的设定。）\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","BD":"在设定方法「项目定义」请把要指定的项目编号设为完全不同的编号。\r\n\r\n详细[1]：bit0～23:0\r\n\r\nbit24～31:部位编号","B603":"请把控制组件的输入端口使用数定义增加、或者是把连接设为定义内。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:组件的\r\n\r\n输出端口编号\r\n\r\nbit24～31:部位编号","B703":"请把控制模块内的各控制芯片的连接处ID编号设为1～29、99。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","84":"请清除各种错误的原因。","4A04":"详细[1]：bit0～7:对方局号\r\n\r\nbit8～15:指令类型\r\n\r\nbit16～31:预备错误编码\r\n\r\n详细[2]：bit0～15:（预约）\r\n\r\nbit16～31:接收数据大小\r\n\r\n详细[3]：发生错误时的\r\n\r\n发送请求总和次数","5102":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。\r\n\r\n(2)请交换ＤｅｖｉｃｅＮｅｔ卡。","D106":"(1)请把探热器设定值设为适当的水平。","5203":"请确认波特率的设定。（请确认设定方法「OPT卡基本信息」的卡信息3的设定。）","48":"(1)请确认CC-Link连接电缆。\r\n\r\n(2)请确认总局是否正常。","5109":"(2)请交换ＤｅｖｉｃｅＮｅｔ卡。","5209":"(2)请交换ＤｅｖｉｃｅＮｅｔ卡。\r\n\r\n处置方法","42":"请交换CCLC。\r\n\r\n详细[2]：反转检查总结计算值\r\n\r\n详细[3]：反转检查总结读入值","B60B":"请把要连接的数据参数编号设为249以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:测试要点编号\r\n\r\nbit24～31:项部位编号","D10A":"(1)请延长减速时间。\r\n\r\n(2)请安装制动单元。\r\n\r\n(3)请把电源电压降至规格范围内。","2E":"请交换MCC。","B806":"至少1个端口的连接请指定。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","22":"(1)请确认扩张卡连接插座。\r\n\r\n(2)请交换扩张卡。","D104":"(1)请延长减速时间。\r\n\r\n(2)请安装制动单元。\r\n\r\n(3)请把电源电压降至规格范围内。","E2":"（和HMAN附属#1同样）","4A01":"(1)请确认设定方法「CCL信息」的地址、分数的设定。\r\n\r\n(2)请确认CC-Link连接电缆。\r\n\r\n(3)请确认总局的设定、动作是否正常。\r\n\r\n(4)请把预备错误编码用CC-Link使用说明书的错误编码来确认、对应。\r\n\r\n详细[1]：bit0～7:对方局号\r\n\r\nbit8～15:指令类型\r\n\r\nbit16～31:预备错误编码\r\n\r\n详细[2]：bit0～15:（预约）\r\n\r\nbit16～31:接收数据大小\r\n\r\n详细[3]：发生错误时的\r\n\r\n发送请求总和次数","D10D":"请确认输出电缆、正常的配线。","B704":"请把从控制模块内的各控制芯片的连接处端口编号设为连接处的端口定义数以下。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","520E":"(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ的通信电源。\r\n\r\n(3)请确认ＤｅｖｉｃｅＮｅｔ的总局。","B504":"请把从控制组件内的各控制BLOOK来的连接处端口编号设为连接处的端口定义数以下。\r\n\r\n详细[1]：bit0～7:BLOOK的\r\n\r\n输入端口编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","C1":"(1)请确认附属局的设定（局号、动作方式）是否正常。\r\n\r\n(2)请确认HMAN连接电缆。\r\n\r\n(3)请确认HMAN通信电缆是否在4.9V以上。","B60A":"请把要连接的数据参数编号设为249以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:组件的\r\n\r\n输出端口编号\r\n\r\nbit24～31:部位编号","3A02":"请确认MMLC2、MMSC的设定。\r\n\r\n详细[1]：bit0～15:在硬件\r\n\r\n被设定的内容\r\n\r\n\u003c值\u003e　\u003c设定内容\u003e\r\n\r\n0        ：主机\r\n\r\n1～8   ：附属1～8\r\n\r\nBit16～31:MMLC2\r\n\r\n安排编号\r\n\r\n处置方法","B604":"请把控制组件的输入端口使用数定义增加、或者是把连接设为定义内。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:测试要点编号\r\n\r\nbit24～31:部位编号","E7":"（和HMAN附属#1同样）","5202":"请确认MAC ID编号的设定。（请确认设定方法「OPT卡基本信息」的卡信息2的设定。）","B602":"请把控制组件的输入端口使用数定义增加、或者是把连接设为定义内。\r\n\r\n详细[1]：bit0～7:BLOOK的\r\n\r\n输入端口编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","78":"请交换MCC。\r\n\r\n详细[1]：bit0:区域#0超越\r\n\r\n：\r\n\r\nbit31:区域#31超越\r\n\r\n详细[2]：bit0:区域#32超越\r\n\r\n：\r\n\r\nbit6:区域#38超越","2804":"(2)请确认同期电缆。","520F":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","4B01":"(1)请确认CC-Link连接电缆。","D100":"(1)请把超速检出设定值设定在适当的水平。\r\n\r\n(2)请确认速度指令值是否超过额定被输入。\r\n\r\n(3)请确认PG脉冲数是否被正确的设定。","D102":"(1)请延长加速时间或者是和大容量的PAU进行交换。\r\n\r\n(2)请减轻负载或者是和大容量的PAU进行交换。\r\n\r\n(3)请确认短路、接地的有无。\r\n\r\n(4)请确认冷却送风机。\r\n\r\n(5)请除去冷却风通路上的障碍物。\r\n\r\n(6)请降低周围温度。","B606":"至少请指定一个端口。\r\n\r\n详细[1]：bit0～23:0\r\n\r\nbit24～31:部位编号","E5":"（和HMAN附属#1同样）","D105":"(1)请确认有无停电以及瞬时停电。\r\n\r\n(2)请确认同一电源系统内的需要大的始动电流的负载的电源电压是否低下。","93":"详细[1]：发生PC（SPC）","D30":"（参照SCC#1）","5501":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","8208":"（读入值×144ns）","2801":"(1)请确认设定方法插入定时器周期(usec)的设定。","41":"请交换CCLC。\r\n\r\n详细[2]：检查总结计算值\r\n\r\n详细[3]：检查总结读入值","7601":"请交换PEROM。\r\n\r\n详细[1]：bit0:相符合区段第0","1301":"请交换电池。","B3":"请确认在控制模块正在使用的控制芯片是否在目标存在。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23BLOOK编号\r\n\r\nbit24～31:部位编号\r\n\r\n处置方法","B905":"请把控制芯片的输出端口使用数定义设为8以下。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\n(or 0)\r\n\r\nbit8～23:模块编号\r\n\r\n(or 芯片编号)\r\n\r\nbit24～31:部位编号","8201":"请延长在设定方法「系统关系」中相符合的属性的实行周期时间。\r\n\r\n详细[1]：实行时间最大值","14":"(1)请确认FAN连接电缆。","E6":"（和HMAN附属#1同样）","8101":"请确认设定方法「系统关系」的任务设定。\r\n\r\n详细[1]：处理种类","D50":"（参照SCC#1）","4F02":"(2)请把预备错误编码用CC-Link使用说明书的错误编码来确认、对应。\r\n\r\n详细[1]：bit0～15:0\r\n\r\nbit16～31:预备错误编码\r\n\r\n详细[3]：发生错误时的\r\n\r\n处理实行次数\r\n\r\n处置方法","D109":"请确认是否有马达、电线的绝缘不良而发生地络。","B607":"请把从控制组件的各输出端口的连接处ID编号设为1～199、201～399、998、999と。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:组件的\r\n\r\n输出端口编号\r\n\r\nbit24～31:部位编号","E4":"（和HMAN附属#1同样）","5563":"处置方法","5104":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡地址是否在竞争。\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","D103":"(1)请延长加速时间或者是和大容量的PAU进行交换。\r\n\r\n(2)请减轻负荷或者是和大容量的PAU进行交换。\r\n\r\n(3)请确认短路、接地的有无。","5311":"请确认ＤｅｖｉｃｅＮｅｔ的通信电源。\r\n\r\n处置方法","5502":"(2)请交换ＤｅｖｉｃｅＮｅｔ卡。","D10F":"请把SCC进行交换。","5211":"(2)请交换ＤｅｖｉｃｅＮｅｔ卡。","BC02":"请确认控制模块、控制组件的程序。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:组件的\r\n\r\n输出端口编号\r\n\r\nbit24～31:部位编号","D60":"（参照SCC#1）","5306":"(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ的总局。","4702":"请交换CCLC。","B802":"请增加控制模块的输入端口使用数定义、或者是把连接设为定义内。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","92":"(2)如果要让特殊的软件运作的话请参照CPU的手册确认程序内容。","D101":"请确认PG连接电缆、正确的配线。\r\n\r\n△1　如果用LDU等来\r\n\r\n分配马达PG脉冲\r\n\r\n时，就无法检出PG断线。","83":"请确认设定方法「USR错误水平再定义」中的设定方法是否符合规定。\r\n\r\n（先头≦最终）","5213":"(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ的通信电源。\r\n\r\n(3)请确认ＤｅｖｉｃｅＮｅｔ的总局。","7620":"bit31:相符合区段第63","B1":"请确认在设定方法「项目定义」指定的控制组件是否在目标上存在。\r\n\r\n详细[1]：bit0～23:0\r\n\r\nbit24～31:部位编号","5100":"(1)请确认I/O端口地址。（请确认设定方法「OPT卡基本信息」的卡信息1的设定。）\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","4301":"请交换CCLC。","B801":"请把控制模块的输入端口使用数定义设为32以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:组件编号","B901":"请把控制芯片的输入端口使用数定义设为8以下。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\n(or 0)\r\n\r\nbit8～23:模块编号\r\n\r\n(or 芯片编号)\r\n\r\nbit24～31:部位编号","5310":"(1)请确认ＤｅｖｉｃｅＮｅｔ的连接电缆。\r\n\r\n(2)请确认ＤｅｖｉｃｅＮｅｔ的通信电源。\r\n\r\n(3)请确认ＤｅｖｉｃｅＮｅｔ的总局。\r\n\r\n(4)请确认电缆的引导和护板的连接。","D10C":"请确认是否有马达、电线的绝缘不良而发生地络。","D110":"(1)请确认PG连接电缆、正常配线。\r\n\r\n(2)请确认编码器电源电压是否在5.0V以上。","01":"请确认控制组件的规格。","B503":"请把从控制组件内的各控制BLOOK来的连接处ID编号设定为1～199、201～399、998、999。\r\n\r\n详细[1]：bit0～7:BLOOK的\r\n\r\n输入端口编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","D108":"(2)请正确设定马达（种类、极数、容量）。\r\n\r\n(3)请减轻负载或者是和大容量的PAU进行交换。\r\n\r\n处置方法","5307":"(3)请放慢通信周期。","7602":"：\r\n\r\nbit31:相符合区段第31\r\n\r\n详细[2]：bit0:相符合区段第32\r\n\r\n：","4402":"詳細[1]：bit0～15:0\r\n\r\nBit16～31:预备错误编码","4B02":"(2)请确认总局的设定、动作是否正常。\r\n\r\n详细[2]：发生错误时的\r\n\r\n发送请求清除次数\r\n\r\n详细[3]：发生错误时的\r\n\r\n发送请求总和次数","3601":"(1)请确认OPU连接电缆。","BA":"请把全部芯片数的使用数设为32000以下。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号","C8":"(2)请确认HMAN连接电缆。","D10E":"请确认参数。","B60D":"请把控制组件内各测试要点的连接处端口编号设为连接处的端口定义数以下。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:测试要点编号\r\n\r\nbit24～31:部位编号","B401":"请确认控制组件的评语是否在目标上存在。\r\n\r\n详细[1]：bit0～23:0\r\n\r\nbit24～31:部位编号","BC03":"请确认控制模块、控制组件的程序。\r\n\r\n详细[1]：bit0～7:0\r\n\r\nbit8～23:测试要点编号\r\n\r\nbit24～31:部位编号","4F01":"(1)请交换CCLC。","B808":"请把从控制模块的各输出端口的连接处端口编号设为连接处得端口定义数以下。\r\n\r\n详细[1]：bit0～7:模块的\r\n\r\n输出端口编号\r\n\r\nbit8～23:模块编号\r\n\r\nbit24～31:部位编号","15":"(2)请交换FAN。","D70":"（参照SCC#1）","5105":"(1)请确认ＤｅｖｉｃｅＮｅｔ卡的安装状态。","3A04":"(1)请确认MMLC电缆。\r\n\r\n(2)请确认MCU电源是否OFF。\r\n\r\n详细[1]：bit0～15:MMLC2\r\n\r\n附属编号\r\n\r\nBit16～31:MMLC2\r\n\r\n安排编号","63":"详细[1]：发生错误程序计数器\r\n\r\n详细[2]：发生错误状态寄存器\r\n\r\n详细[3]：bit0～7:集成芯片编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:项目编号","BC01":"请确认控制包装、控制组件的程序。\r\n\r\n详细[1]：bit0～7:芯片编号\r\n\r\nbit8～23:BLOOK编号\r\n\r\nbit24～31:部位编号\r\n\r\n处置方法","95":"详细[2]：发生SR（SSR）\r\n\r\n详细[3]：发生R15（SGR）"};
+    DATABASE.errors.forEach((item) => { if (ACTION_CONTINUATIONS[item.code]) item.action = ACTION_CONTINUATIONS[item.code]; });
+
+    // D1xx 是 SCC#1 的子代碼定義；SCC#2～#8 沿用相同的子代碼與處置內容。
+    // 例如：D200 等同 D100，D201 等同 D101。
+    const scc1Subcodes = DATABASE.errors.filter((item) => /^D1[0-9A-F]{2}$/.test(item.code));
+    const replicatedSccSubcodes = ["2", "3", "4", "5", "6", "7", "8"].flatMap((sccNumber) =>
+      scc1Subcodes.map((item) => ({
+        ...item,
+        code: `D${sccNumber}${item.code.slice(2)}`,
+        name: item.name.replace("SCC#1", `SCC#${sccNumber}`)
+      }))
+    );
+
+    DATABASE.errors.push(...replicatedSccSubcodes);
+
+    // E1xx 是 HMAN 附屬 #1 的子代碼定義；附屬 #2～#7 沿用相同內容。
+    // 例如：E2D0 等同 E1D0，E2D1 等同 E1D1。
+    const hman1Subcodes = DATABASE.errors.filter((item) => /^E1[0-9A-F]{2}$/.test(item.code));
+    const replicatedHmanSubcodes = ["2", "3", "4", "5", "6", "7"].flatMap((stationNumber) =>
+      hman1Subcodes.map((item) => ({
+        ...item,
+        code: `E${stationNumber}${item.code.slice(2)}`,
+        name: item.name.replace("#1", `#${stationNumber}`)
+      }))
+    );
+
+    DATABASE.errors.push(...replicatedHmanSubcodes);
+
+    // 原彙整資料中的 M2 為 M3 線別，僅修正顯示名稱，不變更 MCU／站別對照。
+    DATABASE.map.forEach((item) => {
+      if (item.line === "M2") item.line = "M3";
+    });
+
+    const line = document.querySelector("#line");
+    const mcu = document.querySelector("#mcu");
+    const codeDigits = [...document.querySelectorAll(".code-digit")];
+    const locationBox = document.querySelector("#location");
+    const output = document.querySelector("#output");
+
+    const unique = (items) => [...new Set(items)];
+    const normalize = (value) => String(value || "").toUpperCase().replace(/[^0-9A-F]/g, "");
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+    }[char]));
+
+    function setOptions(select, items, placeholder) {
+      select.innerHTML = `<option value="">${placeholder}</option>${items.map((item) =>
+        `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join("")}`;
+    }
+
+    function showEmpty(message) {
+      output.innerHTML = `<div class="empty">${message}</div>`;
+    }
+
+    setOptions(line, unique(DATABASE.map.map((item) => item.line)), "請選擇線別");
+
+    line.addEventListener("change", () => {
+      const mcus = unique(DATABASE.map.filter((item) => item.line === line.value).map((item) => item.mcu));
+      setOptions(mcu, mcus, line.value ? "請選擇 MCU" : "請先選擇線別");
+      mcu.disabled = !line.value;
+      resetCodeDigits(true);
+      locationBox.classList.add("hidden");
+      showEmpty("完成 MCU 選擇後，即可查詢異常代碼。");
+    });
+
+    mcu.addEventListener("change", () => {
+      resetCodeDigits(!mcu.value);
+      if (!mcu.value) return locationBox.classList.add("hidden");
+
+      const sites = DATABASE.map.filter((item) => item.line === line.value && item.mcu === mcu.value);
+      locationBox.innerHTML = `<strong>${escapeHtml(line.value)} / ${escapeHtml(mcu.value)}</strong><br>${sites.map((item) =>
+        `${escapeHtml(item.channel)}：${escapeHtml(item.station)}${item.position ? `（${escapeHtml(item.position)}）` : ""}`).join("<br>")}`;
+      locationBox.classList.remove("hidden");
+      showEmpty("請輸入異常代碼。");
+      codeDigits[0].focus();
+    });
+
+    const validCodes = unique(
+      DATABASE.errors
+        .map((item) => normalize(item.code))
+        .filter((item) => item.length >= 2)
+    );
+
+    function resetCodeDigits(disabled) {
+      codeDigits.forEach((select, index) => {
+        setOptions(select, [], `第 ${index + 1} 碼`);
+        select.disabled = disabled || index > 0;
+      });
+
+      if (!disabled) updateDigitOptions(0);
+    }
+
+    function updateDigitOptions(index) {
+      const prefix = codeDigits
+        .slice(0, index)
+        .map((select) => select.value)
+        .join("");
+      const choices = unique(
+        validCodes
+          .filter((item) => item.startsWith(prefix) && item.length > index)
+          .map((item) => item[index])
+      ).sort();
+
+      setOptions(codeDigits[index], choices, `第 ${index + 1} 碼`);
+      codeDigits[index].disabled = choices.length === 0;
+    }
+
+    function showError() {
+      const input = codeDigits.map((select) => select.value).join("");
+      if (!input) return showEmpty("請輸入異常代碼。");
+
+      const error = DATABASE.errors.find((item) => normalize(item.code) === input);
+      if (!error) return showEmpty(`已選擇代碼「${escapeHtml(input)}」，請繼續選擇下一碼。`);
+
+      output.innerHTML = `
+        <h2>代碼 ${escapeHtml(error.code)}：${escapeHtml(error.name)} <span class="tag">${escapeHtml(error.level || "請參閱子代碼")}</span></h2>
+        <table><tbody>
+          <tr><th>詳細內容</th><td>${escapeHtml(error.detail || "本代碼的詳細內容請參閱使用說明書。")}</td></tr>
+          <tr><th>處置方法</th><td>${escapeHtml(error.action || "請依現場設備及相關使用說明書確認。")}</td></tr>
+        </tbody></table>`;
+    }
+
+    codeDigits.forEach((select, index) => {
+      select.addEventListener("change", () => {
+        codeDigits.slice(index + 1).forEach((next, nextIndex) => {
+          setOptions(next, [], `第 ${index + nextIndex + 2} 碼`);
+          next.disabled = true;
+        });
+
+        if (select.value && index < codeDigits.length - 1) {
+          updateDigitOptions(index + 1);
+        }
+
+        showError();
+      });
+    });
+  </script>
+</body>
+</html>
